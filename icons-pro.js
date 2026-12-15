@@ -7,7 +7,7 @@
  */
 
 export class IconsPro {
-  static baseUrl = 'https://ponte.ozpro.com.br';
+  static baseUrl = 'https://icons-pro-api.maputo2.workers.dev';
   static apiKey = '';
 
   static configure(config = {}) {

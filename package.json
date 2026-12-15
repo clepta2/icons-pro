@@ -2,7 +2,7 @@
   "name": "icons-pro",
   "version": "1.0.0",
   "type": "module",
-  "description": "SDK e API Oficial de Ícones e Logos Globais na Cloudflare Edge Anycast (<3ms) com cache R2, busca de marcas, resolução de cores dinâmicas e auto-descoberta on-demand.",
+  "description": "SDK e API de logos e icones SVG na Cloudflare Workers, busca de marcas e cor dinamica, leitura sem chave com limite por IP.",
   "main": "icons-pro.js",
   "module": "icons-pro.js",
   "types": "types/index.d.ts",

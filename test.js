@@ -137,58 +137,58 @@ assert(blocked429, 'Bloqueia rajada abusiva com 429 Too Many Requests para prote
 assert(retryAfter >= 1, `Header Retry-After presente informando tempo de espera (${retryAfter}s)`);
 
 // C. Teste de chave Pro e Master (suporta volume elevado sem 429)
-console.log('\n⭐ 6. Teste de Chaves com Cotas Maiores (Pro e Master)');
+console.log('\n⭐ 6. Teste antiabuso: prefixo inventado nao eleva limite');
 const proKey = 'ico_pro_token_valido_12345';
 const resPro = await worker.fetch(new Request('https://api.test/api/icons/info?name=python', {
   headers: { 'Authorization': `Bearer ${proKey}` }
 }));
 assert(resPro.status === 200, 'Chave Pro autorizada com 200 OK');
-assert(resPro.headers.get('X-RateLimit-Limit') === '600', 'Plano Pro tem limite de 600 RPM');
-assert(resPro.headers.get('X-DailyLimit-Limit') === '30000', 'Plano Pro tem cota diária de 30.000 requisições');
+assert(resPro.headers.get('X-RateLimit-Limit') === '60', 'Prefixo ico_pro_ inventado mantem limite gratuito de 60 RPM');
+assert(resPro.headers.get('X-DailyLimit-Limit') === '500', 'Prefixo ico_pro_ inventado mantem cota diaria gratuita');
 
 const masterKey = 'ico_master_root_admin';
 const resMaster = await worker.fetch(new Request('https://api.test/api/icons/info?name=react', {
   headers: { 'Authorization': `Bearer ${masterKey}` }
 }));
 assert(resMaster.status === 200, 'Chave Master autorizada com 200 OK');
-assert(resMaster.headers.get('X-RateLimit-Limit') === '5000', 'Plano Master tem limite de 5.000 RPM');
-assert(resMaster.headers.get('X-DailyLimit-Limit') === 'unlimited', 'Plano Master tem cota diária ilimitada');
+assert(resMaster.headers.get('X-RateLimit-Limit') === '60', 'Prefixo ico_master_ inventado mantem limite gratuito de 60 RPM');
+assert(resMaster.headers.get('X-DailyLimit-Limit') === '500', 'Prefixo ico_master_ inventado mantem cota diaria gratuita');
 
 // ─── 7. TESTE DE EFICIÊNCIA MÁXIMA NA BORDA (ZERO EGRESS / EDGE ANYCAST) ───
 console.log('\n⚡ 7. Teste de Eficiência Máxima na Borda (Edge Cache & Headers Imutáveis)');
-const edgeReq1 = await worker.fetch(new Request('https://api.test/api/icons/whatsapp.svg'));
+const edgeReq1 = await worker.fetch(new Request('https://api.test/api/icons/whatsapp.svg',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(edgeReq1.status === 200, 'Requisição WhatsApp responde 200 OK');
 assert(edgeReq1.headers.get('X-Edge-Delivery') === 'EDGE-EMBEDDED-HIT', 'WhatsApp é entregue diretamente dos vetores nativos na borda (EDGE-EMBEDDED-HIT)');
 assert(edgeReq1.headers.get('Cache-Control').includes('immutable'), 'Header Cache-Control contém flag immutable para 1 ano');
 assert(edgeReq1.headers.get('CDN-Cache-Control').includes('immutable'), 'Header CDN-Cache-Control configurado para CDN Anycast');
 assert(edgeReq1.headers.get('X-Edge-Anycast').includes('Cloudflare'), 'Header X-Edge-Anycast confirma presença na rede Anycast');
 
-const edgeReq2 = await worker.fetch(new Request('https://api.test/api/icons/whatsapp.svg'));
+const edgeReq2 = await worker.fetch(new Request('https://api.test/api/icons/whatsapp.svg',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(edgeReq2.headers.get('X-Edge-Delivery') === 'EDGE-MEMORY-HIT', 'Segunda requisição é resolvida em memória do isolate (EDGE-MEMORY-HIT)');
 
 // ─── 8. TESTE DE CONTRASTE AUTOMÁTICO, TEMAS & MOLDURAS ───
 console.log('\n🎨 8. Teste de Contraste Automático, Temas & Molduras');
 
 // A. Teste de inversão automática para marcas pretas em tema dark (ex: GitHub)
-const resGhDark = await worker.fetch(new Request('https://api.test/api/icons/github.svg?theme=dark'));
+const resGhDark = await worker.fetch(new Request('https://api.test/api/icons/github.svg?theme=dark',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(resGhDark.status === 200, 'GitHub com theme=dark responde 200 OK');
 const svgGhDark = await resGhDark.text();
 assert(svgGhDark.includes('fill="#ffffff"'), 'GitHub (preto original) é automaticamente invertido para #ffffff em tema dark');
 
 // B. Teste de currentColor
-const resCurrentColor = await worker.fetch(new Request('https://api.test/api/icons/react.svg?color=currentColor'));
+const resCurrentColor = await worker.fetch(new Request('https://api.test/api/icons/react.svg?color=currentColor',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(resCurrentColor.status === 200, 'React com color=currentColor responde 200 OK');
 const svgCurrentColor = await resCurrentColor.text();
 assert(svgCurrentColor.includes('fill="currentColor"'), 'SVG aplica fill="currentColor" com sucesso');
 
 // C. Teste de Moldura com Fundo (bg=circle)
-const resCircle = await worker.fetch(new Request('https://api.test/api/icons/apple.svg?theme=dark&bg=circle'));
+const resCircle = await worker.fetch(new Request('https://api.test/api/icons/apple.svg?theme=dark&bg=circle',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(resCircle.status === 200, 'Apple com theme=dark&bg=circle responde 200 OK');
 const svgCircle = await resCircle.text();
 assert(svgCircle.includes('<rect') && svgCircle.includes('rx="16"'), 'Aplica moldura circular com fundo contrastante');
 
 // D. Teste de Tema Auto (Media Query prefers-color-scheme)
-const resAuto = await worker.fetch(new Request('https://api.test/api/icons/github.svg?theme=auto'));
+const resAuto = await worker.fetch(new Request('https://api.test/api/icons/github.svg?theme=auto',{headers:{'cf-connecting-ip':'203.0.113.10'}}));
 assert(resAuto.status === 200, 'GitHub com theme=auto responde 200 OK');
 const svgAuto = await resAuto.text();
 assert(svgAuto.includes('prefers-color-scheme:dark'), 'Gera SVG adaptativo com media query para dark e light mode');
