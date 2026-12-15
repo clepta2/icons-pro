@@ -2,13 +2,23 @@ name = "icons-pro-api"
 main = "worker.js"
 compatibility_date = "2026-10-01"
 workers_dev = true
+preview_urls = true
 
 [observability]
 enabled = true
+head_sampling_rate = 1
+redact_query_string = true
 
-# [[r2_buckets]]
-# binding = "ICONS_R2"
-# bucket_name = "ozpro-icons"
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+persist = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false
+head_sampling_rate = 1
+persist = true
 
 [vars]
 SERVICE_NAME = "Icons Pro API"
