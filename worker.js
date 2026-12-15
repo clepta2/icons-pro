@@ -21,7 +21,7 @@ import { HTML_STUDIO } from './site-assets.js';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key',
+  'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -43,43 +43,11 @@ const WINDOW_DAILY_MS = 86400 * 1000;
 // Cache local em memória de SVGs renderizados para latência ultra-baixa (<1ms)
 const svgMemoryCache = new Map();
 
+// Antiabuso (vivo v7): sem chave obrigatória e chave enviada não eleva cota.
+// Todos no plano free por cf-connecting-ip; chave em header/query é ignorada.
 function resolverPlanoEChave(request) {
-  const authHeader = request.headers.get('Authorization') || '';
-  const xApiKey = request.headers.get('x-api-key') || '';
-  const url = new URL(request.url);
-  const queryKey = url.searchParams.get('key') || url.searchParams.get('api_key') || '';
-
-  let token = '';
-  if (authHeader.startsWith('Bearer ')) {
-    token = authHeader.slice(7).trim();
-  } else if (xApiKey) {
-    token = xApiKey.trim();
-  } else if (queryKey) {
-    token = queryKey.trim();
-  }
-
-  if (!token) {
-    const clientIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip') || 'anonymous_ip';
-    return { plano: 'free', keyId: `ip_${clientIp}`, config: PLANOS_CONFIG.free, isAnonymous: true };
-  }
-
-  if (token.startsWith('ico_master_') && token.length >= 16) {
-    return { plano: 'master', keyId: token, config: PLANOS_CONFIG.master, isAnonymous: false };
-  }
-  if (token.startsWith('ico_biz_') && token.length >= 16) {
-    return { plano: 'business', keyId: token, config: PLANOS_CONFIG.business, isAnonymous: false };
-  }
-  if (token.startsWith('ico_pro_') && token.length >= 16) {
-    return { plano: 'pro', keyId: token, config: PLANOS_CONFIG.pro, isAnonymous: false };
-  }
-  if (token.startsWith('ico_start_') && token.length >= 12) {
-    return { plano: 'starter', keyId: token, config: PLANOS_CONFIG.starter, isAnonymous: false };
-  }
-  if (token.startsWith('ico_free_') || token.startsWith('ico_test_')) {
-    return { plano: 'free', keyId: token, config: PLANOS_CONFIG.free, isAnonymous: false };
-  }
-
-  return { plano: 'free', keyId: token, config: PLANOS_CONFIG.free, isAnonymous: false };
+  const clientIp = request.headers.get('cf-connecting-ip') || 'anonymous';
+  return { plano: 'free', keyId: `ip_${clientIp}`, config: PLANOS_CONFIG.free, isAnonymous: true };
 }
 
 function aplicarRateLimit(keyId, config) {
@@ -99,14 +67,12 @@ function aplicarRateLimit(keyId, config) {
 
   // Limpeza de isolates se a memória acumular muitas chaves
   if (minuteBuckets.size > 10000) {
-    for (const [k, v] of minuteBuckets) {
-      if (now > v.resetAt) minuteBuckets.delete(k);
-    }
+    for (const [k, v] of minuteBuckets) { if (now > v.resetAt) minuteBuckets.delete(k); }
+    while (minuteBuckets.size > 10000) minuteBuckets.delete(minuteBuckets.keys().next().value);
   }
   if (dailyBuckets.size > 10000) {
-    for (const [k, v] of dailyBuckets) {
-      if (now > v.resetAt) dailyBuckets.delete(k);
-    }
+    for (const [k, v] of dailyBuckets) { if (now > v.resetAt) dailyBuckets.delete(k); }
+    while (dailyBuckets.size > 10000) dailyBuckets.delete(dailyBuckets.keys().next().value);
   }
 
   const isMaster = config.cotaDiaria === Infinity;
@@ -328,7 +294,7 @@ export function injetarAutoTemaSvg(svgText, brandHex) {
 
 function gerarSvgEmblemaMarca(item, corCustomizada) {
   const hex = corCustomizada ? `#${corCustomizada.replace('#', '')}` : `#${item.hex || '10b981'}`;
-  const title = (item.title || item.slug || 'Icon').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const title = (item.title || item.slug || 'Icon').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const initials = (item.title || item.slug || 'IC')
     .split(/\s+/)
     .map(w => w[0])
@@ -344,6 +310,8 @@ function gerarSvgEmblemaMarca(item, corCustomizada) {
 }
 
 async function obterSvgDoIcone(item, corCustomizada, theme = '', bg = '', env = {}, ctx = {}) {
+  if (corCustomizada && corCustomizada !== 'currentColor' && !/^#?[0-9a-fA-F]{3,8}$/.test(corCustomizada)) corCustomizada = null;
+  if (bg && !/^(circle|round|rounded|#?[0-9a-fA-F]{3,8})$/.test(bg)) bg = '';
   // Ajuste inteligente de contraste por tema
   let effectiveColor = corCustomizada;
   if (!effectiveColor) {
@@ -368,7 +336,7 @@ async function obterSvgDoIcone(item, corCustomizada, theme = '', bg = '', env = 
   if (TOP_VECTOR_PATHS && TOP_VECTOR_PATHS[item.slug]) {
     const pathD = TOP_VECTOR_PATHS[item.slug];
     const fill = effectiveColor ? (effectiveColor.startsWith('#') || effectiveColor === 'currentColor' ? effectiveColor : `#${effectiveColor.replace('#', '')}`) : `#${item.hex || '000000'}`;
-    const safeTitle = (item.title || item.slug).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const safeTitle = (item.title || item.slug).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     finalSvg = `<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="${fill}"><title>${safeTitle}</title><path d="${pathD}"/></svg>`;
     source = 'EDGE-EMBEDDED-HIT';
   }
@@ -434,11 +402,6 @@ async function obterSvgDoIcone(item, corCustomizada, theme = '', bg = '', env = 
         finalSvg = rawSvg;
         source = 'UPSTREAM-EDGE-STASHED';
 
-        if (ctx && typeof ctx.waitUntil === 'function' && env && env.ICONS_R2 && typeof env.ICONS_R2.put === 'function') {
-          ctx.waitUntil(env.ICONS_R2.put(`icons/svg/${item.slug}.svg`, finalSvg, {
-            httpMetadata: { contentType: 'image/svg+xml' }
-          }));
-        }
       }
     } catch (_) {}
   }
@@ -459,6 +422,7 @@ async function obterSvgDoIcone(item, corCustomizada, theme = '', bg = '', env = 
     finalSvg = aplicarMolduraSvg(finalSvg, bg, theme);
   }
 
+  if (svgMemoryCache.size >= 500) svgMemoryCache.delete(svgMemoryCache.keys().next().value);
   svgMemoryCache.set(cacheKey, finalSvg);
   return { svg: finalSvg, source };
 }
@@ -466,7 +430,7 @@ async function obterSvgDoIcone(item, corCustomizada, theme = '', bg = '', env = 
 
 // HTML_STUDIO importado de ./site-assets.js
 
-export default {
+const __inner = {
   async fetch(request, env = {}, ctx = {}) {
     const startTime = performance.now();
     const url = new URL(request.url);
@@ -510,21 +474,6 @@ export default {
           'Retry-After': String(rate.resetSeconds)
         }
       });
-    }
-
-    // 0.1 Verifica??o de Cache Anycast Nativo Cloudflare (Sub-1ms)
-    const hasEdgeCache = typeof caches !== 'undefined' && caches.default && request.method === 'GET';
-    const cacheKey = hasEdgeCache ? new Request(url.toString(), { method: 'GET' }) : null;
-    if (hasEdgeCache && !path.includes('/health') && !path.includes('/status') && path !== '/') {
-      try {
-        const cached = await caches.default.match(cacheKey);
-        if (cached) {
-          const res = new Response(cached.body, cached);
-          res.headers.set('CF-Cache-Status', 'HIT');
-          res.headers.set('X-Edge-Cache', 'HIT (<1ms Anycast RAM)');
-          return res;
-        }
-      } catch (_) {}
     }
 
     // Status & Health
@@ -641,6 +590,7 @@ export default {
     // Geração Dinâmica de CSS @font-face Soberano (/api/fonts/css/:id)
     if (path.startsWith('/api/fonts/css/') || path.startsWith('/fonts/css/')) {
       const fontId = path.split('/').pop().toLowerCase().replace('.css', '');
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(fontId)) return new Response(JSON.stringify({ ok: false, error: 'FONT_NOT_FOUND' }), { status: 404, headers: calcResponseHeaders('application/json') });
       const font = SOVEREIGN_FONTS_CATALOG.find(f => f.id === fontId);
       const fontName = font ? font.name : fontId.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
       const css = `@font-face {\n  font-family: '${fontName}';\n  src: url('/api/fonts/${fontId}.woff2') format('woff2');\n  font-weight: 100 900;\n  font-style: normal;\n  font-display: swap;\n}\n`;
@@ -706,8 +656,8 @@ export default {
     if (path === '/api/emojis' || path === '/api/emojis/todos' || path === '/emojis') {
       const q = (url.searchParams.get('q') || '').trim().toLowerCase();
       const grupo = (url.searchParams.get('grupo') || url.searchParams.get('group') || '').trim().toLowerCase();
-      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
-      const perPage = Math.min(500, Math.max(1, parseInt(url.searchParams.get('perPage') || '100', 10)));
+      const page = Math.max(1, (parseInt(url.searchParams.get('page') || '1', 10) || 1));
+      const perPage = Math.min(500, Math.max(1, (parseInt(url.searchParams.get('perPage') || '100', 10) || 100)));
 
       let list = EMOJIS_CATALOG;
       if (grupo && grupo !== 'todos') {
@@ -739,7 +689,7 @@ export default {
 
     if (path.startsWith('/api/emojis/busca')) {
       const q = (url.searchParams.get('q') || '').trim().toLowerCase();
-      const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10)));
+      const limit = Math.min(200, Math.max(1, (parseInt(url.searchParams.get('limit') || '50', 10) || 50)));
       const list = EMOJIS_CATALOG.filter(e => e.n.toLowerCase().includes(q) || e.c.includes(q) || e.s.toLowerCase().includes(q)).slice(0, limit);
       return new Response(JSON.stringify({ ok: true, query: q, total: list.length, resultados: list }, null, 2), {
         status: 200,
@@ -750,7 +700,7 @@ export default {
     // Busca de Marcas / Ícones
     if (path === '/api/icons/search' || path === '/search') {
       const q = (url.searchParams.get('q') || '').trim();
-      const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit') || '50', 10), 1), 200);
+      const limit = Math.min(Math.max((parseInt(url.searchParams.get('limit') || '50', 10) || 50), 1), 200);
       const resultados = buscarIcones(q, limit);
 
       return new Response(JSON.stringify({
@@ -814,11 +764,8 @@ export default {
       const color = url.searchParams.get('color') || url.searchParams.get('c');
       const theme = (url.searchParams.get('theme') || url.searchParams.get('t') || '').toLowerCase();
       const bg = url.searchParams.get('bg');
-      const item = localizarIcone(rawSlug) || {
-        title: rawSlug,
-        slug: titleToSlug(rawSlug),
-        hex: '10b981'
-      };
+      const item = localizarIcone(rawSlug);
+      if (!item) return new Response(JSON.stringify({ ok: false, error: 'ICON_NOT_FOUND', slug: rawSlug.slice(0, 64) }), { status: 404, headers: { ...calcResponseHeaders('application/json'), 'Cache-Control': 'public, max-age=300, s-maxage=3600' } });
 
       const { svg: svgContent, source } = await obterSvgDoIcone(item, color, theme, bg, env, ctx);
 
@@ -851,3 +798,64 @@ export default {
   }
 };
 
+// ─── Camada antiabuso/cache do vivo v7 (wrapper sobre o fetch interno) ───
+const __CACHEABLE = [/^\/api\/icons\/(search|info)$/, /^\/(search|info)$/, /^\/api\/icons\/[a-zA-Z0-9_\-.]+$/, /^\/[a-zA-Z0-9_\-.]+\.svg$/, /^\/api\/(fonts|simbolos|emojis)(\/|$)/, /^\/(fonts|simbolos|emojis)$/];
+const __ALLOWED_PARAMS = ["q","categoria","cat","grupo","group","page","perPage","limit","name","slug","color","c","theme","t","bg","format"];
+function __cacheKeyUrl(url) {
+  const u = new URL(url.origin + url.pathname);
+  for (const k of __ALLOWED_PARAMS) { const v = url.searchParams.get(k); if (v !== null) u.searchParams.set(k, v.slice(0, 128)); }
+  return u.toString();
+}
+export default {
+  async fetch(request, env = {}, ctx = {}) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/$/, '') || '/';
+    const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS_HEADERS, ...sec } });
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(JSON.stringify({ ok: false, error: 'METHOD_NOT_ALLOWED' }), { status: 405, headers: { ...CORS_HEADERS, ...sec, 'Allow': 'GET, HEAD, OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    if (request.url.length > 2048) return new Response(JSON.stringify({ ok: false, error: 'URI_TOO_LONG' }), { status: 414, headers: { ...CORS_HEADERS, ...sec, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    for (const [, v] of url.searchParams) if (v.length > 128) return new Response(JSON.stringify({ ok: false, error: 'PARAM_TOO_LONG' }), { status: 400, headers: { ...CORS_HEADERS, ...sec, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    const cacheable = request.method === 'GET' && __CACHEABLE.some((re) => re.test(path));
+    const cache = cacheable && typeof caches !== 'undefined' ? caches.default : null;
+    const keyReq = cache ? new Request(__cacheKeyUrl(url), { method: 'GET' }) : null;
+    if (cache) {
+      try {
+        const hit = await cache.match(keyReq);
+        if (hit) {
+          const inm = request.headers.get('If-None-Match');
+          if (inm && hit.headers.get('ETag') && inm === hit.headers.get('ETag')) return new Response(null, { status: 304, headers: { ...CORS_HEADERS, ...sec, 'ETag': hit.headers.get('ETag'), 'Cache-Control': hit.headers.get('Cache-Control') || 'public, max-age=300', 'X-Icons-Cache': 'HIT' } });
+          const res = new Response(hit.body, hit);
+          res.headers.set('X-Icons-Cache', 'HIT');
+          return res;
+        }
+      } catch (_) {}
+    }
+    const resp = await __inner.fetch(request, env, ctx);
+    const out = new Response(resp.body, resp);
+    for (const [k, v] of Object.entries(sec)) out.headers.set(k, v);
+    const ct = out.headers.get('Content-Type') || '';
+    if (ct.includes('image/svg') || ct.includes('text/html')) out.headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    if (path === '/health' || path === '/status' || path === '/api/status' || path === '/') out.headers.set('Cache-Control', 'no-store');
+    if (cache && out.status === 200) {
+      const isSvg = ct.includes('image/svg');
+      const cc = isSvg ? 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400' : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
+      out.headers.set('Cache-Control', cc);
+      out.headers.set('X-Icons-Cache', 'MISS');
+      try {
+        const buf = await out.clone().arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-256', buf);
+        const etag = '"' + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32) + '"';
+        out.headers.set('ETag', etag);
+        const inm = request.headers.get('If-None-Match');
+        const copy = new Response(buf, out);
+        for (const h of ['X-RateLimit-Limit','X-RateLimit-Remaining','X-RateLimit-Reset','X-DailyLimit-Limit','X-DailyLimit-Remaining','X-DailyLimit-Reset','X-Response-Time','Server-Timing','X-Icons-Plan']) copy.headers.delete(h);
+        copy.headers.set('X-Icons-Cache', 'HIT');
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(cache.put(keyReq, copy)); else await cache.put(keyReq, copy);
+        if (inm && inm === etag) return new Response(null, { status: 304, headers: { ...CORS_HEADERS, ...sec, 'ETag': etag, 'Cache-Control': cc, 'X-Icons-Cache': 'MISS' } });
+      } catch (_) {}
+    }
+    return out;
+  }
+};
