@@ -63,23 +63,10 @@ function resolverPlanoEChave(request) {
     return { plano: 'free', keyId: `ip_${clientIp}`, config: PLANOS_CONFIG.free, isAnonymous: true };
   }
 
-  if (token.startsWith('ico_master_') && token.length >= 16) {
-    return { plano: 'master', keyId: token, config: PLANOS_CONFIG.master, isAnonymous: false };
-  }
-  if (token.startsWith('ico_biz_') && token.length >= 16) {
-    return { plano: 'business', keyId: token, config: PLANOS_CONFIG.business, isAnonymous: false };
-  }
-  if (token.startsWith('ico_pro_') && token.length >= 16) {
-    return { plano: 'pro', keyId: token, config: PLANOS_CONFIG.pro, isAnonymous: false };
-  }
-  if (token.startsWith('ico_start_') && token.length >= 12) {
-    return { plano: 'starter', keyId: token, config: PLANOS_CONFIG.starter, isAnonymous: false };
-  }
-  if (token.startsWith('ico_free_') || token.startsWith('ico_test_')) {
-    return { plano: 'free', keyId: token, config: PLANOS_CONFIG.free, isAnonymous: false };
-  }
-
-  return { plano: 'free', keyId: token, config: PLANOS_CONFIG.free, isAnonymous: false };
+  // Sem chave obrigatoria e sem elevacao por prefixo inventado: todo chamador
+  // cai no limite gratuito por IP. Token presente nao muda plano nem limite.
+  const clientIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip') || 'anonymous_ip';
+  return { plano: 'free', keyId: `ip_${clientIp}`, config: PLANOS_CONFIG.free, isAnonymous: true };
 }
 
 function aplicarRateLimit(keyId, config) {
@@ -474,6 +461,18 @@ export default {
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    // API publica somente leitura: escrita sem autorizacao nao existe.
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(JSON.stringify({
+        ok: false,
+        error: 'METHOD_NOT_ALLOWED',
+        message: 'Metodo nao permitido. API publica somente leitura: use GET.'
+      }, null, 2), {
+        status: 405,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Allow': 'GET, HEAD, OPTIONS' }
+      });
     }
 
     const { plano, keyId, config } = resolverPlanoEChave(request);
