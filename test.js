@@ -158,6 +158,15 @@ for (const method of ['PUT', 'DELETE', 'POST', 'PATCH']) {
   assert(res405.headers.get('Allow') === 'GET, HEAD, OPTIONS', `${method} 405 traz Allow GET, HEAD, OPTIONS`);
 }
 
+// E. Wrapper antiabuso/cache (vivo v7): limites de URL/parametro e 404 honesto
+const res414 = await worker.fetch(new Request('https://api.test/api/icons/search?q=' + 'a'.repeat(2100), { headers: { 'cf-connecting-ip': '198.51.100.41' } }));
+assert(res414.status === 414, 'URL acima de 2048 retorna 414');
+const res400 = await worker.fetch(new Request('https://api.test/api/icons/search?q=' + 'a'.repeat(129), { headers: { 'cf-connecting-ip': '198.51.100.42' } }));
+assert(res400.status === 400, 'Parametro acima de 128 retorna 400');
+const res404 = await worker.fetch(new Request('https://api.test/api/icons/icone-que-nao-existe-xyz.svg', { headers: { 'cf-connecting-ip': '198.51.100.43' } }));
+assert(res404.status === 404, 'Icone desconhecido retorna 404 (sem emblema substituto)');
+assert(res404.headers.get('X-Content-Type-Options') === 'nosniff', 'Wrapper aplica X-Content-Type-Options nosniff');
+
 // ─── 7. TESTE DE EFICIÊNCIA MÁXIMA NA BORDA (ZERO EGRESS / EDGE ANYCAST) ───
 console.log('\n⚡ 7. Teste de Eficiência Máxima na Borda (Edge Cache & Headers Imutáveis)');
 const edgeReq1 = await worker.fetch(new Request('https://api.test/api/icons/whatsapp.svg', { headers: { 'cf-connecting-ip': '198.51.100.33' } }));
