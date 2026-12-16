@@ -589,7 +589,7 @@ export default {
               'Content-Type': 'font/woff2',
               'Content-Disposition': `attachment; filename="${fontName}"`,
               'Cache-Control': 'public, max-age=31536000, immutable',
-              'X-Ponte-Asset': 'Download Fonte Soberana'
+              'X-Asset-Source': 'embedded-font'
             }
           });
         }
@@ -612,7 +612,7 @@ export default {
               ...CORS_HEADERS,
               'Content-Type': 'font/woff2',
               'Cache-Control': 'public, max-age=31536000, immutable',
-              'X-Ponte-Asset': 'Fontes Soberanas Anycast'
+              'X-Asset-Source': 'embedded-fonts'
             }
           });
         }
@@ -628,7 +628,7 @@ export default {
                 ...CORS_HEADERS,
                 'Content-Type': 'font/woff2',
                 'Cache-Control': 'public, max-age=31536000, immutable',
-                'X-Ponte-Asset': 'R2 Fontes Anycast'
+                'X-Asset-Source': 'embedded-fonts'
               }
             });
           }
@@ -649,7 +649,7 @@ export default {
           ...CORS_HEADERS,
           'Content-Type': 'text/css; charset=utf-8',
           'Cache-Control': 'public, max-age=31536000, immutable',
-          'X-Ponte-Asset': 'CSS Soberano de Fonte'
+          'X-Asset-Source': 'embedded-font-css'
         }
       });
     }

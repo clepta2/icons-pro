@@ -152,8 +152,11 @@ for (const [rotulo, token, ip] of [
 }
 
 // D. API publica somente leitura: escrita retorna 405
-const res405 = await worker.fetch(new Request('https://api.test/api/icons/info?name=python', { method: 'PUT' }));
-assert(res405.status === 405, 'PUT retorna 405 (somente leitura)');
+for (const method of ['PUT', 'DELETE', 'POST', 'PATCH']) {
+  const res405 = await worker.fetch(new Request('https://api.test/api/icons/info?name=python', { method }));
+  assert(res405.status === 405, `${method} retorna 405 (somente leitura)`);
+  assert(res405.headers.get('Allow') === 'GET, HEAD, OPTIONS', `${method} 405 traz Allow GET, HEAD, OPTIONS`);
+}
 
 // ─── 7. TESTE DE EFICIÊNCIA MÁXIMA NA BORDA (ZERO EGRESS / EDGE ANYCAST) ───
 console.log('\n⚡ 7. Teste de Eficiência Máxima na Borda (Edge Cache & Headers Imutáveis)');
