@@ -1,18 +1,16 @@
 /**
  * icons-pro.js
- * SDK Oficial para Icons Pro — Logos e Ícones Globais na Borda
+ * SDK da Icons Pro API — logos e ícones SVG, leitura pública sem chave
  * 
  * @license MIT
  * @see https://github.com/clepta2/icons-pro
  */
 
 export class IconsPro {
-  static baseUrl = 'https://ponte.ozpro.com.br';
-  static apiKey = '';
+  static baseUrl = 'https://icons-pro-api.maputo2.workers.dev';
 
   static configure(config = {}) {
     if (config.baseUrl) this.baseUrl = config.baseUrl.replace(/\/$/, '');
-    if (config.apiKey) this.apiKey = config.apiKey;
   }
 
   static getIconUrl(slug, options = {}) {
@@ -31,8 +29,7 @@ export class IconsPro {
 
     const resp = await fetch(`${this.baseUrl}/api/icons/search?${params.toString()}`, {
       headers: {
-        'Accept': 'application/json',
-        ...(this.apiKey ? { 'Authorization': `Bearer ${this.apiKey}` } : {})
+        'Accept': 'application/json'
       }
     });
 
@@ -46,8 +43,7 @@ export class IconsPro {
     const params = new URLSearchParams({ name: String(slug || '') });
     const resp = await fetch(`${this.baseUrl}/api/icons/info?${params.toString()}`, {
       headers: {
-        'Accept': 'application/json',
-        ...(this.apiKey ? { 'Authorization': `Bearer ${this.apiKey}` } : {})
+        'Accept': 'application/json'
       }
     });
 
